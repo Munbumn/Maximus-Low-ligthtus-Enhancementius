@@ -1,4 +1,8 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "")
+const RAW_API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim()
+const API_BASE_URL =
+  RAW_API_BASE_URL === "/"
+    ? ""
+    : RAW_API_BASE_URL?.replace(/\/+$/, "") ?? ""
 
 export const DEFAULT_MODEL_VERSION = "pretrained"
 
@@ -27,7 +31,7 @@ export class MaximApiError extends Error {
 }
 
 function getApiUrl(path) {
-  if (!API_BASE_URL) {
+  if (!RAW_API_BASE_URL && import.meta.env.DEV) {
     throw new MaximApiError(
       "The API URL is not configured. Set VITE_API_BASE_URL and restart Vite.",
       "configuration",

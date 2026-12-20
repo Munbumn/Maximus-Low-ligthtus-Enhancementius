@@ -1,8 +1,11 @@
 from io import BytesIO
+import os
+from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
 from app.services.maxim_service import (
@@ -15,11 +18,23 @@ from app.services.maxim_service import (
     normalize_model_version,
 )
 
-ALLOWED_ORIGINS = [
+DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
+EXTRA_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+ALLOWED_ORIGINS = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + EXTRA_ALLOWED_ORIGINS))
 SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+FRONTEND_DIST_DIR = Path(
+    os.environ.get("FRONTEND_DIST_DIR", str(PROJECT_ROOT / "frontend" / "dist"))
+)
+FRONTEND_INDEX_FILE = FRONTEND_DIST_DIR / "index.html"
 
 app = FastAPI(title="MAXIM-S2 Image Enhancement API")
 app.add_middleware(
@@ -31,8 +46,10 @@ app.add_middleware(
 )
 
 
-@app.get("/")
-def root() -> dict[str, str]:
+@app.get("/", response_model=None)
+def root() -> Response | dict[str, str]:
+    if FRONTEND_INDEX_FILE.is_file():
+        return FileResponse(FRONTEND_INDEX_FILE)
     return {
         "message": "MAXIM-S2 Image Enhancement API",
         "status": "running",
@@ -100,3 +117,30 @@ def enhance_uploaded_image(
         media_type="image/png",
         headers={"X-Model-Version": selected_version},
     )
+
+
+if (FRONTEND_DIST_DIR / "assets").is_dir():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=FRONTEND_DIST_DIR / "assets"),
+        name="frontend-assets",
+    )
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_frontend(full_path: str) -> FileResponse:
+    if full_path.startswith("api/") or full_path == "api":
+        raise HTTPException(status_code=404, detail="Not found.")
+    if not FRONTEND_INDEX_FILE.is_file():
+        raise HTTPException(status_code=404, detail="Not found.")
+
+    base_dir = FRONTEND_DIST_DIR.resolve()
+    candidate = (base_dir / full_path).resolve()
+    try:
+        candidate.relative_to(base_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Not found.") from exc
+
+    if candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(FRONTEND_INDEX_FILE)

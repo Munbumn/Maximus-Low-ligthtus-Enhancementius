@@ -1,0 +1,14 @@
+.git
+.venv
+add
+**/__pycache__
+**/*.pyc
+frontend/node_modules
+frontend/dist
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+frontend/maxim_s2_frontend_blueprint_and_prompts
+frontend/unslop
+.DS_Store
+Thumbs.db
