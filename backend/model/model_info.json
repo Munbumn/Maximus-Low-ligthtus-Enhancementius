@@ -1,0 +1,8 @@
+{
+    "original_repository": "https://huggingface.co/google/maxim-s2-enhancement-lol",
+    "model_identifier": "google/maxim-s2-enhancement-lol",
+    "framework_version": "TensorFlow 2.21.0",
+    "model_format": "TensorFlow SavedModel",
+    "input_spec": "float32 [0.0, 1.0], shape [None, 256, 256, 3]",
+    "output_spec": "float32 [0.0, 1.0], primary shape [None, 256, 256, 3]"
+}

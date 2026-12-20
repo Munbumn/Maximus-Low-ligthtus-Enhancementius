@@ -1,0 +1,11 @@
+{
+    "model_architecture": "MAXIM-S2",
+    "target_input_shape": [
+        null,
+        256,
+        256,
+        3
+    ],
+    "input_normalization": "[0, 1]",
+    "output_format": "Multi-scale scale outputs with primary output at scale index (256, 256, 3)"
+}
