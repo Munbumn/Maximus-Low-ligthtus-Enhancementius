@@ -4,7 +4,11 @@ import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getEnhancedFilename } from "@/utils/imageUtils"
 
-export function ResultActions({ enhancedBlob, originalFilename }) {
+export function ResultActions({
+  enhancedBlob,
+  modelVersion,
+  originalFilename,
+}) {
   const [downloadError, setDownloadError] = useState("")
   const canDownload =
     enhancedBlob instanceof Blob && enhancedBlob.type === "image/png"
@@ -20,7 +24,10 @@ export function ResultActions({ enhancedBlob, originalFilename }) {
       downloadUrl = URL.createObjectURL(enhancedBlob)
       link = document.createElement("a")
       link.href = downloadUrl
-      link.download = getEnhancedFilename(originalFilename || "image")
+      link.download = getEnhancedFilename(
+        originalFilename || "image",
+        modelVersion,
+      )
       link.style.display = "none"
       document.body.appendChild(link)
       link.click()

@@ -1,7 +1,12 @@
 import { useRef, useState } from "react"
 import { GripVertical } from "lucide-react"
 
-export function ImageComparison({ enhancedUrl, fileName, originalUrl }) {
+export function ImageComparison({
+  enhancedUrl,
+  fileName,
+  modelLabel,
+  originalUrl,
+}) {
   const [position, setPosition] = useState(50)
   const [imageError, setImageError] = useState(false)
   const comparisonRef = useRef(null)
@@ -100,7 +105,7 @@ export function ImageComparison({ enhancedUrl, fileName, originalUrl }) {
         Original
       </span>
       <span className="pointer-events-none absolute right-3 top-3 z-10 rounded-md border border-darkroom-amber/40 bg-darkroom-main/85 px-2.5 py-1 font-mono text-[10px] tracking-wide text-darkroom-amber">
-        ENHANCED
+        {modelLabel ? `ENHANCED · ${modelLabel.toUpperCase()}` : "ENHANCED"}
       </span>
 
       {!imageError && (

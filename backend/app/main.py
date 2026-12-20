@@ -1,14 +1,18 @@
 from io import BytesIO
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
 
 from app.services.maxim_service import (
+    InvalidModelVersionError,
     ModelInferenceError,
     enhance,
+    get_default_model,
+    get_models,
     is_model_loaded,
+    normalize_model_version,
 )
 
 ALLOWED_ORIGINS = [
@@ -23,6 +27,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-Model-Version"],
 )
 
 
@@ -35,17 +40,27 @@ def root() -> dict[str, str]:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str | bool]:
+def health() -> dict[str, object]:
     model_loaded = is_model_loaded()
     return {
         "status": "healthy" if model_loaded else "unhealthy",
         "model": "MAXIM-S2",
         "model_loaded": model_loaded,
+        "default_model": get_default_model(),
+        "models": get_models(),
     }
 
 
 @app.post("/api/enhance")
-def enhance_uploaded_image(file: UploadFile = File(...)) -> Response:
+def enhance_uploaded_image(
+    file: UploadFile = File(...),
+    model_version: str = Form(default=get_default_model()),
+) -> Response:
+    try:
+        selected_version = normalize_model_version(model_version)
+    except InvalidModelVersionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     image_bytes = file.file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
@@ -71,7 +86,7 @@ def enhance_uploaded_image(file: UploadFile = File(...)) -> Response:
         raise HTTPException(status_code=400, detail="Invalid image file.") from exc
 
     try:
-        enhanced_image = enhance(rgb_image)
+        enhanced_image = enhance(rgb_image, model_version=selected_version)
     except ModelInferenceError as exc:
         raise HTTPException(
             status_code=500,
@@ -80,4 +95,8 @@ def enhance_uploaded_image(file: UploadFile = File(...)) -> Response:
 
     output = BytesIO()
     enhanced_image.save(output, format="PNG")
-    return Response(content=output.getvalue(), media_type="image/png")
+    return Response(
+        content=output.getvalue(),
+        media_type="image/png",
+        headers={"X-Model-Version": selected_version},
+    )

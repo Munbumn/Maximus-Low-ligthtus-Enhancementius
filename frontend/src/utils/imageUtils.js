@@ -61,11 +61,12 @@ export function formatFileSize(bytes) {
   return `${size.toFixed(1)} ${units[unitIndex]}`
 }
 
-export function getEnhancedFilename(originalFilename) {
+export function getEnhancedFilename(originalFilename, modelVersion) {
   const filename = originalFilename.split(/[\\/]/).pop() || "image"
   const extensionIndex = filename.lastIndexOf(".")
   const baseName =
     extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename
+  const modelSuffix = modelVersion ? `_${modelVersion}` : ""
 
-  return `${baseName || "image"}_enhanced.png`
+  return `${baseName || "image"}${modelSuffix}_enhanced.png`
 }

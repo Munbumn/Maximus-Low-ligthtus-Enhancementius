@@ -9,7 +9,11 @@ import { ResultActions } from "@/components/panel/ResultActions"
 import { Button } from "@/components/ui/button"
 import { useImageEnhancement } from "@/hooks/useImageEnhancement"
 import { useImageSelection } from "@/hooks/useImageSelection"
-import { checkBackendHealth } from "@/services/maximApi"
+import {
+  DEFAULT_MODEL_VERSION,
+  MODEL_VERSIONS,
+  checkBackendHealth,
+} from "@/services/maximApi"
 import { isSupportedImage } from "@/utils/imageUtils"
 
 const statusLabels = {
@@ -38,17 +42,30 @@ function App() {
     status: selectionStatus,
   } = useImageSelection()
   const [backendStatus, setBackendStatus] = useState("checking")
+  const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL_VERSION)
+  const [availableModels, setAvailableModels] = useState(MODEL_VERSIONS)
   const markBackendUnavailable = useCallback(() => {
     setBackendStatus("unavailable")
   }, [])
-  const enhancement = useImageEnhancement(image, markBackendUnavailable)
+  const enhancement = useImageEnhancement(
+    image,
+    selectedModel,
+    markBackendUnavailable,
+  )
+
+  const syncModelsFromHealth = useCallback((health) => {
+    if (Array.isArray(health?.models) && health.models.length > 0) {
+      setAvailableModels(health.models)
+    }
+  }, [])
 
   useEffect(() => {
     let isCurrent = true
 
     checkBackendHealth()
-      .then(() => {
+      .then((health) => {
         if (isCurrent) {
+          syncModelsFromHealth(health)
           setBackendStatus("connected")
         }
       })
@@ -62,7 +79,7 @@ function App() {
     return () => {
       isCurrent = false
     }
-  }, [])
+  }, [syncModelsFromHealth])
 
   const status =
     enhancement.status === "empty" && selectionStatus === "failed"
@@ -84,7 +101,8 @@ function App() {
     ) {
       setBackendStatus("checking")
       try {
-        await checkBackendHealth()
+        const health = await checkBackendHealth()
+        syncModelsFromHealth(health)
         setBackendStatus("connected")
         await request()
       } catch (healthError) {
@@ -100,13 +118,18 @@ function App() {
   const startEnhancement = () => runWithBackendCheck(enhancement.enhance)
   const retryEnhancement = () => runWithBackendCheck(enhancement.retry)
 
+  const activeModel =
+    availableModels.find((item) => item.id === selectedModel) ||
+    availableModels[0]
+  const activeModelLabel = activeModel?.label || "Pretrained"
+
   const handleSelectFile = (file) => {
     if (!file) {
       return
     }
 
     if (
-      enhancement.enhancedImage &&
+      enhancement.hasAnyEnhancedResult &&
       isSupportedImage(file) &&
       !window.confirm(
         "Replace the original image and discard its enhanced result?",
@@ -120,7 +143,7 @@ function App() {
 
   const resetWorkspace = () => {
     if (
-      enhancement.enhancedImage &&
+      enhancement.hasAnyEnhancedResult &&
       !window.confirm(
         "Discard the current enhanced result and reset the workspace?",
       )
@@ -220,6 +243,7 @@ function App() {
           <ImageCanvas
             enhancedImage={enhancement.enhancedImage}
             image={image}
+            modelLabel={activeModelLabel}
             onSelectFile={handleSelectFile}
             status={enhancement.status}
           />
@@ -228,14 +252,19 @@ function App() {
             <ImageInformation image={image} />
             <EnhancementPanel
               backendStatus={displayedBackendStatus}
+              completedModels={enhancement.completedModels}
               durationMs={enhancement.processingDurationMs}
               hasImage={Boolean(image)}
+              modelVersion={selectedModel}
+              models={availableModels}
               onEnhance={startEnhancement}
+              onModelChange={setSelectedModel}
               onRetry={retryEnhancement}
               status={enhancement.status}
             />
             <ResultActions
               enhancedBlob={enhancement.enhancedImage?.blob}
+              modelVersion={selectedModel}
               originalFilename={image?.file.name}
             />
           </aside>

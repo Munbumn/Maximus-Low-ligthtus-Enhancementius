@@ -4,5 +4,18 @@
     "framework_version": "TensorFlow 2.21.0",
     "model_format": "TensorFlow SavedModel",
     "input_spec": "float32 [0.0, 1.0], shape [None, 256, 256, 3]",
-    "output_spec": "float32 [0.0, 1.0], primary shape [None, 256, 256, 3]"
+    "output_spec": "float32 [0.0, 1.0], primary shape [None, 256, 256, 3]",
+    "default_version": "pretrained",
+    "versions": {
+        "pretrained": {
+            "name": "MAXIM-S2 Pretrained",
+            "path": "best_model/original_model_files",
+            "source": "https://huggingface.co/google/maxim-s2-enhancement-lol"
+        },
+        "finetuned": {
+            "name": "MAXIM-S2 Fine-tuned",
+            "path": "finetuned_model",
+            "source": "Fine-tuned on LoL-Dataset (Stage 1 & 2, L1 + 0.1*SSIM loss)"
+        }
+    }
 }

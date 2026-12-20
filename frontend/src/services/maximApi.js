@@ -1,5 +1,22 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "")
 
+export const DEFAULT_MODEL_VERSION = "pretrained"
+
+export const MODEL_VERSIONS = [
+  {
+    id: "pretrained",
+    label: "Pretrained",
+    name: "MAXIM-S2 Pretrained",
+    available: true,
+  },
+  {
+    id: "finetuned",
+    label: "Fine-tuned",
+    name: "MAXIM-S2 Fine-tuned",
+    available: true,
+  },
+]
+
 export class MaximApiError extends Error {
   constructor(message, kind, status) {
     super(message)
@@ -65,10 +82,14 @@ export async function checkBackendHealth() {
   return health
 }
 
-export async function requestEnhancement(file, { signal } = {}) {
+export async function requestEnhancement(
+  file,
+  { modelVersion = DEFAULT_MODEL_VERSION, signal } = {},
+) {
   const url = getApiUrl("/api/enhance")
   const formData = new FormData()
   formData.append("file", file)
+  formData.append("model_version", modelVersion)
 
   let response
   try {

@@ -29,25 +29,29 @@ function getEnhancementError(error) {
   return "Image enhancement failed. Your original is still available; you can retry."
 }
 
-export function useImageEnhancement(image, onNetworkError) {
+export function useImageEnhancement(image, modelVersion, onNetworkError) {
   const [operation, setOperation] = useState({
     sourceImage: null,
-    status: "empty",
-    error: "",
-    errorKind: "",
-    enhancedImage: null,
-    processingDurationMs: null,
+    processingModel: null,
+    resultsByModel: {},
+    errorsByModel: {},
   })
   const requestInFlightRef = useRef(false)
   const requestVersionRef = useRef(0)
   const activeControllerRef = useRef(null)
-  const enhancedUrlRef = useRef(null)
+  const enhancedUrlsRef = useRef(new Map())
 
-  const releaseEnhancedUrl = useCallback(() => {
-    if (enhancedUrlRef.current) {
-      URL.revokeObjectURL(enhancedUrlRef.current)
-      enhancedUrlRef.current = null
+  const releaseAllEnhancedUrls = useCallback(() => {
+    enhancedUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    enhancedUrlsRef.current.clear()
+  }, [])
+
+  const replaceEnhancedUrl = useCallback((version, nextUrl) => {
+    const previousUrl = enhancedUrlsRef.current.get(version)
+    if (previousUrl) {
+      URL.revokeObjectURL(previousUrl)
     }
+    enhancedUrlsRef.current.set(version, nextUrl)
   }, [])
 
   useEffect(() => {
@@ -55,38 +59,44 @@ export function useImageEnhancement(image, onNetworkError) {
     requestInFlightRef.current = false
     activeControllerRef.current?.abort()
     activeControllerRef.current = null
-    releaseEnhancedUrl()
-  }, [image, releaseEnhancedUrl])
+    releaseAllEnhancedUrls()
+  }, [image, releaseAllEnhancedUrls])
 
   useEffect(() => {
     return () => {
       requestVersionRef.current += 1
       activeControllerRef.current?.abort()
-      releaseEnhancedUrl()
+      releaseAllEnhancedUrls()
     }
-  }, [releaseEnhancedUrl])
+  }, [releaseAllEnhancedUrls])
 
   const enhance = useCallback(async () => {
     if (!image || requestInFlightRef.current) {
       return
     }
 
+    const targetModel = modelVersion
     requestInFlightRef.current = true
     const requestVersion = ++requestVersionRef.current
     const controller = new AbortController()
     activeControllerRef.current = controller
     const startedAt = performance.now()
-    setOperation({
-      sourceImage: image,
-      status: "processing",
-      error: "",
-      errorKind: "",
-      enhancedImage: null,
-      processingDurationMs: null,
+    setOperation((currentOperation) => {
+      const sameImage = currentOperation.sourceImage === image
+      const nextErrors = sameImage ? { ...currentOperation.errorsByModel } : {}
+      delete nextErrors[targetModel]
+
+      return {
+        sourceImage: image,
+        processingModel: targetModel,
+        resultsByModel: sameImage ? currentOperation.resultsByModel : {},
+        errorsByModel: nextErrors,
+      }
     })
 
     try {
       const blob = await requestEnhancement(image.file, {
+        modelVersion: targetModel,
         signal: controller.signal,
       })
       const previewUrl = URL.createObjectURL(blob)
@@ -98,19 +108,31 @@ export function useImageEnhancement(image, onNetworkError) {
           return
         }
 
-        releaseEnhancedUrl()
-        enhancedUrlRef.current = previewUrl
-        setOperation({
-          sourceImage: image,
-          status: "completed",
-          error: "",
-          errorKind: "",
-          enhancedImage: {
-            blob,
-            previewUrl,
-            ...dimensions,
-          },
-          processingDurationMs: performance.now() - startedAt,
+        replaceEnhancedUrl(targetModel, previewUrl)
+        const durationMs = performance.now() - startedAt
+        setOperation((currentOperation) => {
+          const sameImage = currentOperation.sourceImage === image
+          const nextErrors = sameImage
+            ? { ...currentOperation.errorsByModel }
+            : {}
+          delete nextErrors[targetModel]
+
+          return {
+            sourceImage: image,
+            processingModel: null,
+            resultsByModel: {
+              ...(sameImage ? currentOperation.resultsByModel : {}),
+              [targetModel]: {
+                enhancedImage: {
+                  blob,
+                  previewUrl,
+                  ...dimensions,
+                },
+                processingDurationMs: durationMs,
+              },
+            },
+            errorsByModel: nextErrors,
+          }
         })
       } catch {
         URL.revokeObjectURL(previewUrl)
@@ -131,13 +153,20 @@ export function useImageEnhancement(image, onNetworkError) {
       if (enhancementError.kind === "network") {
         onNetworkError?.()
       }
-      setOperation({
-        sourceImage: image,
-        status: "failed",
-        error: getEnhancementError(enhancementError),
-        errorKind: enhancementError.kind || "unknown",
-        enhancedImage: null,
-        processingDurationMs: null,
+      setOperation((currentOperation) => {
+        const sameImage = currentOperation.sourceImage === image
+        return {
+          sourceImage: image,
+          processingModel: null,
+          resultsByModel: sameImage ? currentOperation.resultsByModel : {},
+          errorsByModel: {
+            ...(sameImage ? currentOperation.errorsByModel : {}),
+            [targetModel]: {
+              message: getEnhancementError(enhancementError),
+              kind: enhancementError.kind || "unknown",
+            },
+          },
+        }
       })
     } finally {
       if (requestVersion === requestVersionRef.current) {
@@ -145,36 +174,58 @@ export function useImageEnhancement(image, onNetworkError) {
         activeControllerRef.current = null
       }
     }
-  }, [image, onNetworkError, releaseEnhancedUrl])
+  }, [image, modelVersion, onNetworkError, replaceEnhancedUrl])
 
   const clearError = useCallback(() => {
     setOperation((currentOperation) => {
-      if (currentOperation.sourceImage !== image) {
+      if (
+        currentOperation.sourceImage !== image ||
+        !currentOperation.errorsByModel[modelVersion]
+      ) {
         return currentOperation
       }
 
-      return { ...currentOperation, error: "" }
+      const nextErrors = { ...currentOperation.errorsByModel }
+      delete nextErrors[modelVersion]
+      return { ...currentOperation, errorsByModel: nextErrors }
     })
-  }, [image])
+  }, [image, modelVersion])
 
   const belongsToCurrentImage = operation.sourceImage === image
+  const isProcessing =
+    belongsToCurrentImage && operation.processingModel !== null
+  const currentResult = belongsToCurrentImage
+    ? operation.resultsByModel[modelVersion] || null
+    : null
+  const currentError = belongsToCurrentImage
+    ? operation.errorsByModel[modelVersion] || null
+    : null
+  const completedModels = belongsToCurrentImage
+    ? Object.keys(operation.resultsByModel)
+    : []
+
+  const status = !image
+    ? "empty"
+    : isProcessing
+      ? "processing"
+      : currentError
+        ? "failed"
+        : currentResult
+          ? "completed"
+          : "ready"
 
   return {
     clearError,
+    completedModels,
     enhance,
-    enhancedImage: belongsToCurrentImage
-      ? operation.enhancedImage
-      : null,
-    error: belongsToCurrentImage ? operation.error : "",
-    errorKind: belongsToCurrentImage ? operation.errorKind : "",
-    processingDurationMs: belongsToCurrentImage
-      ? operation.processingDurationMs
+    enhancedImage: currentResult ? currentResult.enhancedImage : null,
+    error: currentError ? currentError.message : "",
+    errorKind: currentError ? currentError.kind : "",
+    hasAnyEnhancedResult: completedModels.length > 0,
+    processingDurationMs: currentResult
+      ? currentResult.processingDurationMs
       : null,
     retry: enhance,
-    status: belongsToCurrentImage
-      ? operation.status
-      : image
-        ? "ready"
-        : "empty",
+    status,
   }
 }

@@ -8,6 +8,7 @@ import { ProcessingOverlay } from "@/components/image/ProcessingOverlay"
 export function ImageCanvas({
   enhancedImage,
   image,
+  modelLabel,
   onSelectFile,
   status,
 }) {
@@ -73,6 +74,7 @@ export function ImageCanvas({
               enhancedUrl={enhancedImage.previewUrl}
               fileName={image.file.name}
               key={enhancedImage.previewUrl}
+              modelLabel={modelLabel}
               originalUrl={image.previewUrl}
             />
           ) : (
@@ -117,7 +119,7 @@ export function ImageCanvas({
           className="pointer-events-none absolute inset-2 rounded-xl border-2 border-dashed border-darkroom-amber bg-darkroom-main/70"
         />
       )}
-      {isProcessing && <ProcessingOverlay />}
+      {isProcessing && <ProcessingOverlay modelLabel={modelLabel} />}
       <span className="sr-only" aria-live="polite">
         {isDragActive ? "Drop an image to select it." : ""}
       </span>

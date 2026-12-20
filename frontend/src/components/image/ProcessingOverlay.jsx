@@ -1,6 +1,6 @@
 import { LoaderCircle } from "lucide-react"
 
-export function ProcessingOverlay() {
+export function ProcessingOverlay({ modelLabel }) {
   return (
     <div
       aria-live="polite"
@@ -15,6 +15,11 @@ export function ProcessingOverlay() {
           strokeWidth={1.5}
         />
         <p className="mt-4 text-sm font-medium">Enhancing image</p>
+        {modelLabel && (
+          <p className="mt-1 font-mono text-xs text-darkroom-muted">
+            MAXIM-S2 · {modelLabel}
+          </p>
+        )}
       </div>
     </div>
   )
